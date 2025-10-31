@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finance Tracker</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 2rem;
+        }
+        .container {
+            max-width: 800px;
+            margin: auto;
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1, h2 {
+            color: #2c3e50;
+            text-align: center;
+        }
+        form, .report-section {
+            margin-bottom: 2rem;
+            padding: 1.5rem;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 0.8rem;
+            margin-bottom: 1rem;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+        button:hover { background-color: #2980b9; }
+        .report-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+        #incomeReportBtn { background-color: #2ecc71; }
+        #expenseReportBtn { background-color: #e74c3c; }
+        #summaryReportBtn {
+            background-color: #9b59b6;
+            grid-column: 1 / -1;
+        }
+        #summaryResult {
+            text-align: center;
+            font-size: 1.2rem;
+            padding: 1rem;
+            margin-top: 1rem;
+            border-radius: 5px;
+        }
+        .net-positive { color: #27ae60; background-color: #e8f8f5; }
+        .net-negative { color: #c0392b; background-color: #fdedec; }
+        #reportResult { margin-top: 1rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #ddd; }
+        th { background-color: #ecf0f1; }
+        .admin-bar {
+            text-align: right;
+            margin-bottom: 1rem;
+        }
+        .admin-bar span {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .logout-btn {
+            background-color: #e67e22;
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            margin-left: 10px;
+        }
+        .logout-btn:hover {
+            background-color: #d35400;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="admin-bar">
+        <span id="adminName"></span>
+        <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+
+    <h1>Personal Finance Tracker</h1>
+
+    <section class="add-transaction-form">
+        <h2>Add New Transaction</h2>
+        <form id="transactionForm">
+            <select id="categorySelect" name="category_id" required></select>
+            <input type="number" id="amount" name="amount" placeholder="Amount" required step="0.01">
+            <input type="text" id="description" name="description" placeholder="Description (optional)">
+            <input type="date" id="date" name="date" required>
+            <select id="type" name="type" required>
+                <option value="expense">Expense</option>
+                <option value="income">Income</option>
+            </select>
+            <button type="submit">Add Transaction</button>
+        </form>
+    </section>
+
+    <section class="report-section">
+        <h2>Generate Report</h2>
+        <input type="month" id="reportMonth" required>
+        <div id="summaryResult"></div>
+        <div class="report-buttons">
+            <button id="summaryReportBtn">Show Monthly Summary</button>
+            <button id="incomeReportBtn">Generate Income Report</button>
+            <button id="expenseReportBtn">Generate Expense Report</button>
+        </div>
+        <div id="reportResult"></div>
+    </section>
+</div>
+
+<script>
+    // Redirect to login if not logged in
+    if (!localStorage.getItem("adminUser")) {
+        window.location.href = "login.html";
+    }
+
+    // Display logged-in admin name
+    document.getElementById("adminName").textContent =
+        "Welcome, " + localStorage.getItem("adminUser");
+
+    // Logout function
+    function logout() {
+        localStorage.removeItem("adminUser");
+        alert("Logged out successfully!");
+        window.location.href = "login.html";
+    }
+
+    const API_URL = 'http://127.0.0.1:5000';
+
+    async function loadCategories() {
+        try {
+            const response = await fetch(`${API_URL}/api/categories`);
+            const categories = await response.json();
+            const categorySelect = document.getElementById('categorySelect');
+            categorySelect.innerHTML = '<option value="">-- Select Category --</option>';
+            categories.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat.id;
+                option.textContent = cat.name;
+                categorySelect.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to load categories:', error);
+            alert('Could not connect to the backend API.');
+        }
+    }
+
+    document.getElementById('transactionForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formData = new FormData(event.target);
+        const data = Object.fromEntries(formData.entries());
+        try {
+            const response = await fetch(`${API_URL}/api/transactions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            if (response.ok) {
+                alert('Transaction added successfully!');
+                event.target.reset();
+            } else {
+                alert('Failed to add transaction.');
+            }
+        } catch (error) {
+            console.error('Error submitting transaction:', error);
+            alert('An error occurred.');
+        }
+    });
+
+    async function generateSummary() {
+        const month = document.getElementById('reportMonth').value;
+        if (!month) {
+            alert('Please select a month for the summary.');
+            return;
+        }
+
+        const response = await fetch(`${API_URL}/api/summary?month=${month}`);
+        const summary = await response.json();
+        const summaryDiv = document.getElementById('summaryResult');
+        const netColorClass = summary.net_savings >= 0 ? 'net-positive' : 'net-negative';
+
+        summaryDiv.innerHTML = `
+            <p><strong>Total Income:</strong> ₹${summary.total_income.toFixed(2)}</p>
+            <p><strong>Total Expenses:</strong> ₹${summary.total_expense.toFixed(2)}</p>
+            <hr>
+            <p><strong>Net Savings: ₹${summary.net_savings.toFixed(2)}</strong></p>
+        `;
+        summaryDiv.className = netColorClass;
+    }
+
+    async function generateReport(reportType) {
+        const month = document.getElementById('reportMonth').value;
+        if (!month) {
+            alert('Please select a month for the report.');
+            return;
+        }
+        const response = await fetch(`${API_URL}/api/report?month=${month}&type=${reportType}`);
+        const reportData = await response.json();
+        const reportResultDiv = document.getElementById('reportResult');
+        const reportTitle = reportType.charAt(0).toUpperCase() + reportType.slice(1);
+
+        if (reportData.length === 0) {
+            reportResultDiv.innerHTML = `<p>No ${reportType} data found for this month.</p>`;
+            return;
+        }
+
+        let tableHTML = `<h3>${reportTitle} Report for ${month}</h3>
+            <table><thead><tr><th>Category</th><th>Total Amount</th></tr></thead><tbody>`;
+        let total = 0;
+        reportData.forEach(item => {
+            tableHTML += `<tr><td>${item.category_name}</td><td>₹${item.total_amount.toFixed(2)}</td></tr>`;
+            total += item.total_amount;
+        });
+        tableHTML += `</tbody><tfoot><tr><td><strong>Total</strong></td><td><strong>₹${total.toFixed(2)}</strong></td></tr></tfoot></table>`;
+        reportResultDiv.innerHTML = tableHTML;
+    }
+
+    document.getElementById('summaryReportBtn').addEventListener('click', generateSummary);
+    document.getElementById('incomeReportBtn').addEventListener('click', () => generateReport('income'));
+    document.getElementById('expenseReportBtn').addEventListener('click', () => generateReport('expense'));
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadCategories();
+        document.getElementById('date').valueAsDate = new Date();
+    });
+</script>
+
+</body>
+</html>

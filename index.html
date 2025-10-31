@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Finance Tracker Dashboard</title>
+  <!-- ✅ Link external CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>💰 Personal Finance Tracker</h1>
+    <div class="admin-circle" onclick="toggleLogoutMenu()" id="adminCircle">A</div>
+    <div class="logout-menu" id="logoutMenu">
+      <p id="adminName" style="text-align:center; margin-bottom:8px; font-weight:600;"></p>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <section class="add-transaction-form">
+      <h2>Add New Transaction</h2>
+      <form id="transactionForm">
+        <select id="categorySelect" name="category_id" required></select>
+        <input type="number" id="amount" name="amount" placeholder="Amount" required step="0.01">
+        <input type="text" id="description" name="description" placeholder="Description (optional)">
+        <input type="date" id="date" name="date" required>
+        <select id="type" name="type" required>
+          <option value="expense">Expense</option>
+          <option value="income">Income</option>
+        </select>
+        <button type="submit">Add Transaction</button>
+      </form>
+    </section>
+
+    <section class="report-section">
+      <h2>Generate Report</h2>
+      <input type="month" id="reportMonth" required>
+      <div id="summaryResult"></div>
+      <div class="report-buttons">
+        <button id="summaryReportBtn">Show Monthly Summary</button>
+        <button id="incomeReportBtn">Generate Income Report</button>
+        <button id="expenseReportBtn">Generate Expense Report</button>
+      </div>
+      <div id="reportResult"></div>
+    </section>
+  </div>
+
+<script>
+  // Redirect to login if not logged in
+  if (!localStorage.getItem("adminUser")) {
+    window.location.href = "login.html";
+  }
+
+  const adminUser = localStorage.getItem("adminUser");
+  document.getElementById("adminName").textContent = adminUser;
+  document.getElementById("adminCircle").textContent = adminUser.charAt(0).toUpperCase();
+
+  function toggleLogoutMenu() {
+    const menu = document.getElementById("logoutMenu");
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+  }
+
+  function logout() {
+    localStorage.removeItem("adminUser");
+    alert("Logged out successfully!");
+    window.location.href = "login.html";
+  }
+
+  const API_URL = 'http://127.0.0.1:5000';
+
+  async function loadCategories() {
+    try {
+      const response = await fetch(`${API_URL}/api/categories`);
+      const categories = await response.json();
+      const categorySelect = document.getElementById('categorySelect');
+      categorySelect.innerHTML = '<option value="">-- Select Category --</option>';
+      categories.forEach(cat => {
+        const option = document.createElement('option');
+        option.value = cat.id;
+        option.textContent = cat.name;
+        categorySelect.appendChild(option);
+      });
+    } catch (error) {
+      console.error('Failed to load categories:', error);
+      alert('Could not connect to backend API.');
+    }
+  }
+
+  document.getElementById('transactionForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const formData = new FormData(event.target);
+    const data = Object.fromEntries(formData.entries());
+    try {
+      const response = await fetch(`${API_URL}/api/transactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (response.ok) {
+        alert('Transaction added successfully!');
+        event.target.reset();
+      } else {
+        alert('Failed to add transaction.');
+      }
+    } catch (error) {
+      console.error('Error submitting transaction:', error);
+      alert('An error occurred.');
+    }
+  });
+
+  async function generateSummary() {
+    const month = document.getElementById('reportMonth').value;
+    if (!month) return alert('Please select a month.');
+
+    const response = await fetch(`${API_URL}/api/summary?month=${month}`);
+    const summary = await response.json();
+    const summaryDiv = document.getElementById('summaryResult');
+    const netClass = summary.net_savings >= 0 ? 'net-positive' : 'net-negative';
+
+    summaryDiv.className = netClass;
+    summaryDiv.innerHTML = `
+      <p><strong>Total Income:</strong> ₹${summary.total_income.toFixed(2)}</p>
+      <p><strong>Total Expenses:</strong> ₹${summary.total_expense.toFixed(2)}</p>
+      <hr>
+      <p><strong>Net Savings:</strong> ₹${summary.net_savings.toFixed(2)}</p>
+    `;
+  }
+
+  async function generateReport(type) {
+    const month = document.getElementById('reportMonth').value;
+    if (!month) return alert('Please select a month.');
+    const response = await fetch(`${API_URL}/api/report?month=${month}&type=${type}`);
+    const data = await response.json();
+
+    const reportDiv = document.getElementById('reportResult');
+    if (!data.length) {
+      reportDiv.innerHTML = `<p>No ${type} data for this month.</p>`;
+      return;
+    }
+
+    let html = `<h3>${type.charAt(0).toUpperCase() + type.slice(1)} Report</h3><table><thead><tr><th>Category</th><th>Total Amount</th></tr></thead><tbody>`;
+    let total = 0;
+    data.forEach(item => {
+      html += `<tr><td>${item.category_name}</td><td>₹${item.total_amount.toFixed(2)}</td></tr>`;
+      total += item.total_amount;
+    });
+    html += `</tbody><tfoot><tr><td><strong>Total</strong></td><td><strong>₹${total.toFixed(2)}</strong></td></tr></tfoot></table>`;
+    reportDiv.innerHTML = html;
+  }
+
+  document.getElementById('summaryReportBtn').addEventListener('click', generateSummary);
+  document.getElementById('incomeReportBtn').addEventListener('click', () => generateReport('income'));
+  document.getElementById('expenseReportBtn').addEventListener('click', () => generateReport('expense'));
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadCategories();
+    document.getElementById('date').valueAsDate = new Date();
+  });
+</script>
+
+</body>
+</html>
